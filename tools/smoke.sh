@@ -33,6 +33,11 @@ W=${SIZE%x*}
 adb shell input tap $((W - 150)) 190
 shot lessons
 adb shell input keyevent 4
+# press and hold somewhere on the keyboard: a help card must open
+H=${SIZE#*x}
+adb shell input swipe $((W / 2)) $((H * 8 / 10)) $((W / 2)) $((H * 8 / 10)) 900
+shot helpcard
+adb shell input tap $((W / 2)) $((H / 2))
 adb shell settings put system user_rotation 1
 adb shell settings put system accelerometer_rotation 0
 sleep 3
