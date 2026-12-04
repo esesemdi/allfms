@@ -128,6 +128,7 @@ public final class Fms {
     private boolean warnedGap;
 
     public String depRwy = "", sidName = "", sidTrans = "", arrRwy = "", starName = "", starTrans = "", apprName = "", apprTrans = "";
+    private String arrApt = "";
 
     // ---- pilot data, fuel, vnav, radios, messages -------------------------------------
     public final List<Route> routes = new ArrayList<>();
@@ -189,7 +190,7 @@ public final class Fms {
     }
 
     private void clearProcedures() {
-        depRwy = sidName = sidTrans = arrRwy = starName = starTrans = apprName = apprTrans = "";
+        depRwy = sidName = sidTrans = arrRwy = starName = starTrans = apprName = apprTrans = arrApt = "";
     }
 
     /** Accepting the initialization page: the nearest airport becomes the start of the flight plan. */
@@ -210,14 +211,24 @@ public final class Fms {
     }
 
     public Wpt destination() {
-        if (fpl.size() < 2) return null;
+        if (fpl.isEmpty() || (fpl.size() < 2 && onGround)) return null;
         Leg l = fpl.get(fpl.size() - 1);
         return l.type == Leg.WPT && l.wpt.kind == NavDb.APT ? l.wpt : null;
     }
 
     /** Call after any change to the flight plan list. */
     public void fplChanged(Leg previousTo) {
-        if (fpl.size() < 2) {
+        Wpt dst = destination();
+        if (!arrApt.isEmpty() && (dst == null || !dst.id.equals(arrApt))) {
+            // the destination changed: its STAR and approach go with it
+            for (int i = fpl.size() - 1; i >= 0; i--) {
+                String t = fpl.get(i).tag;
+                if (t.equals("STAR") || t.equals("APPR") || t.equals("MISSED") || fpl.get(i).type == Leg.NOLINK) fpl.remove(i);
+            }
+            arrRwy = starName = starTrans = apprName = apprTrans = arrApt = "";
+            appr = 0;
+        }
+        if (fpl.isEmpty() || (fpl.size() < 2 && onGround)) {
             toIdx = -1;
             navValid = false;
         } else if (onGround) {
@@ -228,7 +239,7 @@ public final class Fms {
             if (i >= 0) {
                 toIdx = i;
             } else {
-                toIdx = Math.max(1, Math.min(toIdx, fpl.size() - 1));
+                toIdx = Math.max(Math.min(1, fpl.size() - 1), Math.min(toIdx, fpl.size() - 1));
                 while (toIdx < fpl.size() - 1 && fpl.get(toIdx).type >= Leg.GAP) toIdx++;
                 fromLat = lat;
                 fromLon = lon;
@@ -364,6 +375,7 @@ public final class Fms {
         }
         fpl.addAll(at, ins);
         if (appr != 0 && ap == null) appr = 0;
+        arrApt = d.id;
         fplChanged(to);
         mark("ARRIVE_SET");
     }
@@ -406,6 +418,16 @@ public final class Fms {
         if (hold != null && hold.state == 2) hold = null;
         mark("DTO");
         mark("DTO:" + w.id);
+    }
+
+    /** Pseudo-VOR: fly a chosen inbound course to a waypoint, as if it were a VOR radial. */
+    public void pvor(Wpt w, double inboundMag) {
+        directTo(w, 0);
+        double[] p = Geo.dest(w.lat, w.lon, Geo.norm(inboundMag + w.var + 180), 250);
+        fromLat = p[0];
+        fromLon = p[1];
+        fromName = "(PVOR)";
+        mark("PVOR");
     }
 
     public void setHdgMode(boolean on) {

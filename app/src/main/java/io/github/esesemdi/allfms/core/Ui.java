@@ -58,7 +58,10 @@ public final class Ui {
     private float W = 1080, H = 2300, dp = 2.75f, insetTop, insetBottom;
     private final List<Btn> btns = new ArrayList<>();
     private String pressed;
-    private boolean listOpen, showHint, dragging;
+    private boolean listOpen, articleOpen, showHint, dragging, longShown, swallow;
+    private double holdT;
+    private float downX, artScroll, artMax;
+    private Help.Card card;
     private float listScroll, downY, downScroll, listMax;
     private String deckNote = "";
     private double deckNoteT;
@@ -86,14 +89,31 @@ public final class Ui {
         cdu.tick(dt);
         ls.tick(dt);
         if (deckNoteT > 0) deckNoteT -= dt;
+        if (pressed != null && !longShown) {
+            holdT += dt;
+            if (holdT >= 0.45) {
+                Help.Card k = Help.lookup(cdu, pressed);
+                longShown = true;
+                if (k != null) {
+                    card = k;
+                    f.mark("HELP:" + pressed);
+                    host.click();
+                }
+            }
+        }
     }
 
     // ---- input -------------------------------------------------------------------------------------------
 
     public void down(float x, float y) {
-        if (listOpen) {
+        if (card != null) {
+            card = null;
+            swallow = true;
+            return;
+        }
+        if (listOpen || articleOpen) {
             downY = y;
-            downScroll = listScroll;
+            downScroll = articleOpen ? artScroll : listScroll;
             dragging = false;
             return;
         }
@@ -101,23 +121,48 @@ public final class Ui {
             Btn b = btns.get(i);
             if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
                 pressed = b.code;
+                holdT = 0;
+                longShown = false;
+                downX = x;
+                downY = y;
                 host.click();
-                fire(b.code);
                 return;
             }
         }
     }
 
     public void move(float x, float y) {
-        if (!listOpen) return;
-        if (Math.abs(y - downY) > 8 * dp) dragging = true;
-        if (dragging) listScroll = Math.max(0, Math.min(listMax, downScroll - (y - downY)));
+        if (articleOpen || listOpen) {
+            if (Math.abs(y - downY) > 8 * dp) dragging = true;
+            if (dragging && articleOpen) artScroll = Math.max(0, Math.min(artMax, downScroll - (y - downY)));
+            else if (dragging) listScroll = Math.max(0, Math.min(listMax, downScroll - (y - downY)));
+            return;
+        }
+        if (pressed != null && Math.hypot(x - downX, y - downY) > 28 * dp) pressed = null;
     }
 
     public void up(float x, float y) {
-        pressed = null;
-        if (!listOpen || dragging) {
+        if (swallow) {
+            swallow = false;
+            pressed = null;
+            return;
+        }
+        if (pressed != null) {
+            String code = pressed;
+            pressed = null;
+            if (!longShown) fire(code);
+            return;
+        }
+        if (!(listOpen || articleOpen) || dragging) {
             dragging = false;
+            return;
+        }
+        if (articleOpen) {
+            if (y < insetTop + 52 * dp) {
+                host.click();
+                articleOpen = false;
+                listOpen = true;
+            }
             return;
         }
         for (float[] r : listRows) {
@@ -127,9 +172,15 @@ public final class Ui {
                 listOpen = false;
                 showHint = false;
                 if (idx == -2) return;
+                if (idx == -3) {
+                    articleOpen = true;
+                    artScroll = 0;
+                    f.mark("OVERVIEW");
+                    return;
+                }
                 if (idx == -1) {
                     ls.current = -1;
-                    f.store.put("lesson_current", "-1");
+                    f.store.put("lesson_current_id", "");
                 } else {
                     ls.start(idx);
                 }
@@ -140,6 +191,15 @@ public final class Ui {
 
     /** The Android back button: closes the lesson list. Returns false when there is nothing to close. */
     public boolean back() {
+        if (card != null) {
+            card = null;
+            return true;
+        }
+        if (articleOpen) {
+            articleOpen = false;
+            listOpen = true;
+            return true;
+        }
         if (listOpen) {
             listOpen = false;
             return true;
@@ -156,6 +216,9 @@ public final class Ui {
         switch (code) {
             case "U_LIST":
                 listOpen = true;
+                break;
+            case "SCREEN":
+            case "S_MAP":
                 break;
             case "U_HINT":
                 showHint = !showHint;
@@ -240,6 +303,8 @@ public final class Ui {
             drawDeck(p, cw, top + ah * 0.5f, rw, ah * 0.5f);
         }
         if (listOpen) drawList(p, top, bot);
+        if (articleOpen) drawArticle(p, top, bot);
+        if (card != null) drawCard(p, top, bot);
     }
 
     private static int dim(int argb, float k) {
@@ -293,6 +358,7 @@ public final class Ui {
         p.rrect(gx, gy, gw, gh, w * 0.01f, 0xFF020303);
         float tx = gx + gw * 0.03f, tw = gw * 0.94f, ty = gy + gh * 0.035f, th = gh * 0.93f;
         float cw = tw / Screen.COLS, chh = th / Screen.ROWS;
+        btn(gx, gy, gw, gh, "SCREEN");
         // line select keys
         for (int n = 1; n <= 5; n++) {
             float cy = ty + (2 * n + 0.5f) * chh;
@@ -411,6 +477,7 @@ public final class Ui {
         float pad = 6 * dp;
         float ms = Math.min(h - 2 * pad, w * 0.46f);
         drawMap(p, x + pad, y + pad, ms, h - 2 * pad);
+        btn(x + pad, y + pad, ms, h - 2 * pad, "S_MAP");
         float cx = x + pad * 2 + ms, cw = x + w - pad - cx;
         float lh = Math.min(17 * dp, h * 0.105f);
         float ty = y + pad + lh * 0.9f;
@@ -564,8 +631,8 @@ public final class Ui {
         Lesson l = ls.lesson();
         // header
         p.rect(x, y, w, hh, 0xFF1A1F25);
-        float bw = 82 * dp;
-        pill(p, x + w - bw - pad * 0.6f, y + hh * 0.14f, bw, hh * 0.72f, "U_LIST", "LESSONS", 0xFF2D3640, 0xFFE8ECEF);
+        float bw = 92 * dp;
+        pill(p, x + w - bw - pad * 0.6f, y + hh * 0.14f, bw, hh * 0.72f, "U_LIST", "CONTENTS", 0xFF2D3640, 0xFFE8ECEF);
         float hs = Math.min(15 * dp, hh * 0.46f);
         String head = l == null ? "Free practice" : (ls.current + 1) + "/" + ls.all.size() + "  " + l.title;
         float maxHead = w - bw - pad * 2.2f;
@@ -574,7 +641,7 @@ public final class Ui {
         float fy = y + h - 34 * dp, fh = 26 * dp;
         float by = y + hh + pad * 0.7f, bodyH = fy - by - pad * 0.3f, tw = w - 2 * pad;
         if (l == null) {
-            body(p, "Nothing is being checked. The unit and the aircraft are yours. Open LESSONS to start or resume a lesson.", null, x + pad, by, tw, bodyH, 0xFFD5DADF);
+            body(p, "Nothing is being checked. The unit and the aircraft are yours. Press and hold any key for an explanation. Open CONTENTS to start or resume a lesson.", null, x + pad, by, tw, bodyH, 0xFFD5DADF);
             return;
         }
         if (ls.finished()) {
@@ -593,6 +660,8 @@ public final class Ui {
         body(p, st.text, hint, x + pad, by + 17 * dp, tw, bodyH - 17 * dp, 0xFFE4E8EC);
         pill(p, x + pad, fy, 92 * dp, fh, "U_RESTART", "RESTART", 0xFF2D3640, 0xFFE8ECEF);
         pill(p, x + pad + 100 * dp, fy, 70 * dp, fh, "U_HINT", "HINT", showHint ? 0xFF6B5A1E : 0xFF2D3640, 0xFFE8ECEF);
+        float hx = x + pad + 180 * dp, hw = w - pad - l.steps.size() * 9.6f * dp - hx - 6 * dp;
+        if (hw > p.textWidth("Hold any key for help", 10.5f * dp, 0)) p.text("Hold any key for help", hx, fy + fh / 2 + 4 * dp, 10.5f * dp, 0xFF6F7985, 0);
         // progress dots
         float dx = x + w - pad, r = 3.2f * dp;
         for (int i = l.steps.size() - 1; i >= 0; i--) {
@@ -624,7 +693,7 @@ public final class Ui {
     private void drawList(Painter p, float top, float bot) {
         p.rect(0, 0, W, H, 0xFF0B0D0F);
         float pad = 14 * dp, rowH = 44 * dp, y0 = top + 52 * dp;
-        p.text("LESSONS", pad, top + 34 * dp, 20 * dp, 0xFFFFFFFF, BOLD);
+        p.text("CONTENTS", pad, top + 34 * dp, 20 * dp, 0xFFFFFFFF, BOLD);
         int doneN = 0;
         for (boolean d : ls.done) if (d) doneN++;
         p.text(doneN + " of " + ls.all.size() + " done", W - pad, top + 34 * dp, 13 * dp, 0xFF8A93A0, RIGHT);
@@ -632,6 +701,7 @@ public final class Ui {
         p.clip(0, y0, W, bot - y0);
         float y = y0 - listScroll;
         y = row(p, y, rowH, -2, "Close this list", "", 0xFF8A93A0, y0, bot);
+        y = row(p, y, rowH, -3, "About this FMS", "overview", 0xFFE4E8EC, y0, bot);
         y = row(p, y, rowH, -1, "Free practice", "no checking", 0xFFE4E8EC, y0, bot);
         String mod = "";
         for (int i = 0; i < ls.all.size(); i++) {
@@ -658,5 +728,52 @@ public final class Ui {
             listRows.add(new float[] {Math.max(y, y0), Math.min(y + rowH, bot), idx});
         }
         return y + rowH;
+    }
+
+    private void drawArticle(Painter p, float top, float bot) {
+        p.rect(0, 0, W, H, 0xFF0B0D0F);
+        float pad = 16 * dp, y0 = top + 52 * dp, tw = Math.min(W - 2 * pad, 620 * dp), x = (W - tw) / 2;
+        p.text("ABOUT THIS FMS", x, top + 34 * dp, 18 * dp, 0xFFFFFFFF, BOLD);
+        p.text("Close", x + tw, top + 34 * dp, 14 * dp, 0xFF38D8F4, BOLD | RIGHT);
+        p.clip(0, y0, W, bot - y0);
+        float y = y0 - artScroll + 6 * dp, size = 15 * dp;
+        for (String[] sec : Help.OVERVIEW) {
+            y += 10 * dp;
+            if (y > y0 - 40 * dp && y < bot + 40 * dp) p.text(sec[0], x, y + 16 * dp, 17 * dp, 0xFF38D8F4, BOLD);
+            y += 28 * dp;
+            for (int i = 1; i < sec.length; i++) {
+                for (String line : wrap(p, sec[i], size, tw, 0)) {
+                    if (y > y0 - 40 * dp && y < bot + 40 * dp) p.text(line, x, y + size, size, 0xFFE0E4E8, 0);
+                    y += size * 1.38f;
+                }
+                y += size * 0.6f;
+            }
+        }
+        artMax = Math.max(0, y + artScroll - bot + pad * 2);
+        p.unclip();
+    }
+
+    private void drawCard(Painter p, float top, float bot) {
+        p.rect(0, 0, W, H, 0xB4000000);
+        float cw = Math.min(W * 0.88f, 440 * dp), pad = 16 * dp, tw = cw - 2 * pad, size = 15 * dp;
+        List<String> lines = wrap(p, card.body, size, tw, 0);
+        List<String> full = wrap(p, card.full, 16 * dp, tw, BOLD);
+        float ch = pad + 24 * dp + full.size() * 22 * dp + 8 * dp + lines.size() * size * 1.36f + 30 * dp;
+        float x = (W - cw) / 2, y = Math.max(top + 8 * dp, top + (bot - top - ch) / 2);
+        p.rrect(x, y, cw, ch, 12 * dp, 0xFF1B2128);
+        p.rrectStroke(x, y, cw, ch, 12 * dp, Math.max(1, dp), 0xFF38D8F4);
+        float ty = y + pad + 14 * dp;
+        p.text(card.title, x + pad, ty, 14 * dp, 0xFF38D8F4, BOLD | MONO);
+        ty += 10 * dp;
+        for (String s : full) {
+            ty += 22 * dp;
+            p.text(s, x + pad, ty - 4 * dp, 16 * dp, 0xFFFFFFFF, BOLD);
+        }
+        ty += 8 * dp;
+        for (String s : lines) {
+            ty += size * 1.36f;
+            p.text(s, x + pad, ty - size * 0.3f, size, 0xFFDCE1E6, 0);
+        }
+        p.text("Tap to close", x + cw - pad, y + ch - 10 * dp, 11 * dp, 0xFF6F7985, RIGHT);
     }
 }

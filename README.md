@@ -2,8 +2,10 @@
 
 An Android trainer for the Universal UNS-1 flight management system (SCN 1000/1100 series, the
 UNS-1Ew / 1Fw / 1Lw family), as fitted to the Dash 8. The unit is drawn to look like the real
-control display unit and its pages follow the Universal *FMS Reference Guide*. A built-in course
-gives you tasks on the unit and checks each one against what the FMS actually did.
+control display unit and its pages follow the Universal *FMS Reference Guide*. A built-in course of
+58 lessons gives you tasks on the unit and checks each one against what the FMS actually did.
+Press and hold any key, line or page for an explanation of it; CONTENTS has an overview of the
+whole system.
 
 **Not for navigation.** This is a learning aid, not a certified simulator.
 

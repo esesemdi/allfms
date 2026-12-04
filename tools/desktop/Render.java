@@ -27,7 +27,8 @@ import javax.imageio.ImageIO;
 /**
  * Draws the app to PNG files on a desktop JVM, for checking the layout without a phone.
  * usage: Render navdata.tsv outDir width height density script...
- * script words: a key name (DATA, L1, ENTER...), =TEXT to type, lesson:N, wait:SECONDS, tap:CODE, shot:NAME
+ * script words: a key name (DATA, L1, ENTER...), =TEXT to type, lesson:N, wait:SECONDS, warp:N,
+ * touch:X,Y (tap), hold:X,Y (press and hold), shot:NAME
  */
 public final class Render {
     static final class G2 implements Ui.Painter {
@@ -153,6 +154,11 @@ public final class Render {
             } else if (s.startsWith("touch:")) {
                 String[] xy = s.substring(6).split(",");
                 ui.down(Float.parseFloat(xy[0]), Float.parseFloat(xy[1]));
+                ui.up(Float.parseFloat(xy[0]), Float.parseFloat(xy[1]));
+            } else if (s.startsWith("hold:")) {
+                String[] xy = s.substring(5).split(",");
+                ui.down(Float.parseFloat(xy[0]), Float.parseFloat(xy[1]));
+                for (int k = 0; k < 7; k++) ui.tick(0.1);
                 ui.up(Float.parseFloat(xy[0]), Float.parseFloat(xy[1]));
             } else if (s.startsWith("shot:")) {
                 BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);

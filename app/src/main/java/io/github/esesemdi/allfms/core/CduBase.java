@@ -17,11 +17,11 @@ abstract class CduBase {
             P_FPL = 14, P_FPLMENU = 15, P_DEPART = 16, P_ARRIVE = 17, P_LIST = 18, P_AWYTERM = 19, P_DEFWPT = 20,
             P_NAV = 21, P_MNVR = 22, P_HOLD = 23, P_DTO = 24, P_VNAV = 25, P_FUEL = 26, P_PERF = 27, P_TUNE = 28,
             P_MSG = 29, P_PWR = 30, P_COMPR = 31, P_CLEAR = 32, P_W2D = 33, P_WDEFN = 34, P_COPYRTE = 35,
-            P_ROUTE = 36, P_RTEMENU = 37, P_PLTWPTID = 38;
+            P_ROUTE = 36, P_RTEMENU = 37, P_PLTWPTID = 38, P_PVOR = 39;
     static final String[] PAGE_NAME = {"OFF", "TEST", "INIT", "DATA", "DATANAV", "WPT", "REVIEW", "REVLEGS", "RNWY",
             "AIRWAY", "PLT", "PLTWPT", "PLTRTES", "DISK", "FPL", "FPLMENU", "DEPART", "ARRIVE", "LIST", "AWYTERM",
             "DEFWPT", "NAV", "MNVR", "HOLD", "DTO", "VNAV", "FUEL", "PERF", "TUNE", "MSG", "PWR", "COMPR", "CLEAR",
-            "W2D", "WDEFN", "COPYRTE", "ROUTE", "RTEMENU", "PLTWPTID"};
+            "W2D", "WDEFN", "COPYRTE", "ROUTE", "RTEMENU", "PLTWPTID", "PVOR"};
 
     static final int W = Screen.WHITE, G = Screen.GREEN, C = Screen.CYAN, M = Screen.MAGENTA, A = Screen.AMBER;
     static final char LA = Screen.LA, RA = Screen.RA, DEG = Screen.DEG;
@@ -42,6 +42,8 @@ abstract class CduBase {
     private final List<Object[]> stack = new ArrayList<>();
     final Map<String, Runnable> act = new HashMap<>();
     final Map<String, String> sel = new HashMap<>();
+    /** what each line key shows on this page, for the press-and-hold help */
+    final Map<String, String> tip = new HashMap<>();
     /** page-level field that takes typed characters when no cursor is set */
     String implicit;
 
@@ -151,11 +153,13 @@ abstract class CduBase {
     void LA(int n, String text, Runnable r) {
         s.put(dat(n), 0, LA + text, true, W);
         act.put("L" + n, r);
+        tip.put("L" + n, text);
     }
 
     void RA(int n, String text, Runnable r) {
         s.putR(dat(n), text + RA, true, W);
         act.put("R" + n, r);
+        tip.put("R" + n, text);
     }
 
     /** An entry field on the left: label above, value below, selectable with the line key. */
@@ -163,12 +167,14 @@ abstract class CduBase {
         if (label != null) s.put(lab(n), 0, label, false, W);
         field(dat(n), 1, id, value, width, false);
         sel.put("L" + n, id);
+        tip.put("L" + n, "F:" + id);
     }
 
     void RF(int n, String id, String label, String value, int width) {
         if (label != null) s.putR(lab(n), label, false, W);
         field(dat(n), Screen.COLS - width, id, value, width, true);
         sel.put("R" + n, id);
+        tip.put("R" + n, "F:" + id);
     }
 
     void field(int row, int col, String id, String value, int width, boolean right) {

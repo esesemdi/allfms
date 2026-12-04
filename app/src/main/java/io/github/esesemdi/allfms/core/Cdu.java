@@ -12,6 +12,8 @@ import java.util.List;
 /** The control display unit: turns key presses into FMS actions and draws the pages. */
 public final class Cdu extends CduPlan {
     int dtoTurn;
+    Wpt pvWpt;
+    double pvCrs = Double.NaN;
 
     public Cdu(Fms f) {
         super(f);
@@ -46,6 +48,7 @@ public final class Cdu extends CduPlan {
         s.clear();
         act.clear();
         sel.clear();
+        tip.clear();
         implicit = null;
         if (f.power == 0) {
             page = P_OFF;
@@ -99,6 +102,7 @@ public final class Cdu extends CduPlan {
             case P_TUNE: rTune(); break;
             case P_MSG: rMsg(); break;
             case P_PWR: rPwr(); break;
+            case P_PVOR: rPvor(); break;
             default: break;
         }
         drawNote();
@@ -237,7 +241,10 @@ public final class Cdu extends CduPlan {
         LA(2, "PVOR", new Runnable() {
             @Override
             public void run() {
-                note("NOT SIMULATED");
+                Leg to = f.toLeg();
+                pvWpt = to != null && to.type == Leg.WPT ? to.wpt : null;
+                pvCrs = Double.NaN;
+                push(P_PVOR);
             }
         });
         LF(3, "SXTK", "selected xtk", f.sxtk == 0 ? "-.-" : (f.sxtk > 0 ? "R" : "L") + fmt("%.1f", Math.abs(f.sxtk)), 5);
@@ -247,6 +254,24 @@ public final class Cdu extends CduPlan {
                 public void run() {
                     f.sxtk = 0;
                     f.mark("SXTK_CNCL");
+                }
+            });
+        }
+        RA(5, "RETURN", ret());
+    }
+
+    void rPvor() {
+        title("PVOR", 0);
+        LF(1, "PWPT", "wpt", pvWpt == null ? "-----" : pvWpt.id, 5);
+        RF(1, "PCRS", "desired trk", Double.isNaN(pvCrs) ? "---" + DEG : Geo.deg3(pvCrs) + DEG, 4);
+        s.put(5, 0, "inbound course to the wpt", false, W);
+        if (pvWpt != null && !Double.isNaN(pvCrs)) {
+            LA(5, "ACCEPT", new Runnable() {
+                @Override
+                public void run() {
+                    if (f.onGround) { note("NOT ON THE GROUND"); return; }
+                    f.pvor(pvWpt, pvCrs);
+                    goTo(P_NAV);
                 }
             });
         }
@@ -289,6 +314,7 @@ public final class Cdu extends CduPlan {
                         f.mark("HOLD_DISARMED");
                     } else if (h.exit) {
                         h.exit = false;
+                        f.mark("HOLD_CONTINUE");
                     } else {
                         f.proceedHold();
                     }
@@ -493,7 +519,7 @@ public final class Cdu extends CduPlan {
     static boolean wptField(String id) {
         if (id == null) return false;
         if (id.length() > 1 && id.charAt(0) == 'W' && digits(id.substring(1))) return true;
-        return id.equals("DTO") || id.equals("HFIX") || id.equals("NAVID") || id.equals("DREF") || id.equals("DWPT2")
+        return id.equals("DTO") || id.equals("HFIX") || id.equals("PWPT") || id.equals("NAVID") || id.equals("DREF") || id.equals("DWPT2")
                 || id.equals("AWREF") || id.equals("VWPT") || id.equals("INITID");
     }
 
@@ -739,6 +765,24 @@ public final class Cdu extends CduPlan {
                         f.mark("HOLD_FIX:" + w.id);
                     }
                 });
+                return true;
+            }
+            case "PWPT": {
+                if (v.isEmpty()) return true;
+                enterWpt(v, new WptSink() {
+                    @Override
+                    public void got(Wpt w) {
+                        pvWpt = w;
+                        cur = "PCRS";
+                    }
+                });
+                return true;
+            }
+            case "PCRS": {
+                double h = num(v);
+                if (Double.isNaN(h) || h < 0 || h > 360) return false;
+                pvCrs = Geo.norm(h);
+                cur = null;
                 return true;
             }
             case "HCRS": {

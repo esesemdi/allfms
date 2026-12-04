@@ -49,13 +49,7 @@ public class MainActivity extends Activity implements Ui.Host {
         fms.clock = System.currentTimeMillis() / 1000.0;
         Cdu cdu = new Cdu(fms);
         Lessons lessons = new Lessons(fms, cdu);
-        int start = lessons.firstNotDone();
-        try {
-            String saved = prefs.getString("lesson_current", null);
-            if (saved != null) start = Integer.parseInt(saved);
-        } catch (NumberFormatException e) {
-            // keep the first lesson not yet done
-        }
+        int start = lessons.resume();
         if (start >= 0 && start < lessons.all.size()) lessons.start(start);
         ui = new Ui(fms, cdu, lessons, this);
         view = new AppView(this, ui);
