@@ -1,0 +1,14 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+# signing keys never belong in the repository
+*.p12
+*.jks
+*.keystore
+# chart packs and the CFS itself are your own copies and must never be published here
+*.zip
+*.pdf
