@@ -622,7 +622,7 @@ public final class Ui {
     }
 
     private void drawList(Painter p, float top, float bot) {
-        p.rect(0, 0, W, H, 0xF20B0D0F);
+        p.rect(0, 0, W, H, 0xFF0B0D0F);
         float pad = 14 * dp, rowH = 44 * dp, y0 = top + 52 * dp;
         p.text("LESSONS", pad, top + 34 * dp, 20 * dp, 0xFFFFFFFF, BOLD);
         int doneN = 0;
